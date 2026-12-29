@@ -1,0 +1,8 @@
+node_modules/
+out/
+.remotion-tmp/
+audio/*/voice_raw.*
+audio/*/sfx.wav
+audio/*/music.wav
+.DS_Store
+*.log
