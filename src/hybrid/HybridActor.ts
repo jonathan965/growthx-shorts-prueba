@@ -30,6 +30,30 @@ export interface ActorPose {
   objeto?: string | null;
   mano?: "izq" | "der";
   colorObjeto?: string | null;
+  /** High-level reusable animation mode (no robotic looping knee-bounce) */
+  action?: "idle" | "walk" | "paint" | "shake" | "push";
+  /** Walk cycles per second when action === "walk" */
+  walkSpeed?: number;
+}
+
+/** Smoothly alternate through 5-6 key poses every ~0.8-1.5s so characters never look frozen */
+export function poseCycle(
+  t: number,
+  poses: readonly string[],
+  intervalSec = 1.15,
+  blendSec = 0.22
+): { pose: string; poseDe: string | null; poseK: number } {
+  if (!poses.length) return { pose: "idle", poseDe: null, poseK: 1 };
+  if (poses.length === 1) return { pose: poses[0], poseDe: null, poseK: 1 };
+  const safeT = Math.max(0, t);
+  const idx = Math.floor(safeT / intervalSec);
+  const local = safeT - idx * intervalSec;
+  const pose = poses[idx % poses.length];
+  if (idx === 0 || local >= blendSec) return { pose, poseDe: null, poseK: 1 };
+  const prev = poses[(idx - 1) % poses.length];
+  const u = Math.max(0, Math.min(1, local / blendSec));
+  const smoothK = u * u * (3 - 2 * u);
+  return { pose, poseDe: prev, poseK: smoothK };
 }
 
 function makeBlobTexture(): THREE.CanvasTexture {
@@ -132,16 +156,49 @@ export class HybridActor {
   update(state: ActorPose, camera: THREE.Camera) {
     const [x, y, z] = state.pos;
     const lado = state.lado ?? 1;
+    const t = state.t ?? 0;
     const salto = state.salto ?? 0;
     const esc = state.escala ?? 1;
     const sx = state.estiraX ?? 1;
     const sy = state.estiraY ?? 1;
     const rotZ = state.rotZ ?? 0;
 
+    // Minimal 1% breathing when grounded (ZERO robotic looping knee-bounce)
+    const grounded = salto <= 0.001;
+    const breathWave = Math.sin(t * 2.2);
+    const breathY = grounded ? 1 + 0.01 * breathWave : 1;
+    const breathX = grounded ? 1 - 0.004 * breathWave : 1;
+
+    // Resolve reusable action modes
+    let pose = state.pose ?? "idle";
+    let anda = state.anda ?? 0;
+    let paso = state.paso ?? 0;
+    let inclinacion = state.inclinacion ?? 0;
+    let objeto = state.objeto ?? null;
+    let colorObjeto = state.colorObjeto ?? null;
+
+    if (state.action === "walk") {
+      anda = state.anda ?? 1;
+      const ws = state.walkSpeed ?? 1.35;
+      paso = ((t * ws) % 1 + 1) % 1;
+      pose = state.pose ?? "idle";
+    } else if (state.action === "paint") {
+      pose = state.pose ?? "paint";
+      objeto = state.objeto ?? "rodillo";
+      colorObjeto = state.colorObjeto ?? "#ff91af";
+      inclinacion = (state.inclinacion ?? 6) + Math.sin(t * 6.5) * 3.5;
+    } else if (state.action === "shake") {
+      pose = state.pose ?? "shake";
+      inclinacion = (state.inclinacion ?? 11) + Math.sin(t * 22) * 2.2;
+    } else if (state.action === "push") {
+      pose = state.pose ?? "push";
+      inclinacion = (state.inclinacion ?? 14) + Math.sin(t * 9) * 2.5;
+    }
+
     this.cardGroup.position.set(x, y + salto, z);
     // Cylindrical billboard: only rotate on Y toward camera
     this.cardGroup.rotation.y = Math.atan2(camera.position.x - x, camera.position.z - z);
-    this.card.scale.set(lado * esc * sx, esc * sy, 1);
+    this.card.scale.set(lado * esc * sx * breathX, esc * sy * breathY, 1);
     this.card.rotation.z = rotZ;
 
     const cs = Math.max(0.4, 1 - salto * 0.45) * esc * (this.heightM / 1.72);
@@ -150,21 +207,22 @@ export class HybridActor {
 
     const drawState: EstadoPersonaje = {
       expresion: state.expresion ?? "neutro",
+      // Narrator lip-sync OFF by default: fixed expression mouth unless explicitly overridden
       boca: state.boca ?? 0,
       parpadeo: state.parpadeo ?? 0,
       mira: state.mira ?? [0, 0],
-      pose: state.pose ?? "abajo",
+      pose,
       poseDe: state.poseDe ?? null,
       poseK: state.poseK ?? 1,
-      t: state.t ?? 0,
-      anda: state.anda ?? 0,
-      paso: state.paso ?? 0,
+      t,
+      anda,
+      paso,
       agachado: state.agachado ?? 0,
-      inclinacion: state.inclinacion ?? 0,
+      inclinacion,
       espaldas: !!state.espaldas,
-      objeto: state.objeto ?? null,
+      objeto,
       mano: state.mano ?? "der",
-      colorObjeto: state.colorObjeto ?? null,
+      colorObjeto,
     };
 
     const key = JSON.stringify(drawState);

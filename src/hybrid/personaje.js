@@ -267,6 +267,18 @@ const POSE = {
   rascar: { actor: br(0.27, -0.84, 0.52, -0.3, CARA, { mov: 'rasca' }), otro: B_ABAJO },
   alto: { actor: br(0.86, -0.26, 0.46, 0.06, LADO, { obj: 0 }), otro: B_ABAJO },
   abrir: { ambos: br(0.92, 0.08, 0.46, 0.1, LADO, { obj: 30 }) },
+  // --- reusable action poses & English aliases
+  pintar: { actor: br(0.76, -0.26, 0.36, 0.08, LADO, { mov: 'pintar', obj: 14 }), otro: B_ABAJO },
+  paint: { actor: br(0.76, -0.26, 0.36, 0.08, LADO, { mov: 'pintar', obj: 14 }), otro: B_ABAJO },
+  sacudir: { actor: br(0.80, -0.24, 0.42, 0.06, LADO, { mov: 'sacudir', obj: 4 }), otro: B_ABAJO },
+  shake: { actor: br(0.80, -0.24, 0.42, 0.06, LADO, { mov: 'sacudir', obj: 4 }), otro: B_ABAJO },
+  idle: { ambos: B_ABAJO },
+  pointing: { actor: br(0.97, -0.1, 0.5, -0.02, LADO, { obj: 80 }), otro: B_ABAJO, haciaMirada: true },
+  hands_on_hips: { ambos: br(0.12, 0.6, 0.48, 0.24, LADO, { obj: 30 }) },
+  arms_up: { ambos: br(0.5, -0.86, 0.34, -0.38, LADO, { obj: 4 }) },
+  holding_high: { actor: br(0.86, -0.26, 0.46, 0.06, LADO, { obj: 0 }), otro: B_ABAJO },
+  holding_low: { actor: br(0.5, 0.16, 0.14, 0.46, FRENTE, { obj: 12 }), otro: B_ABAJO },
+  push: { d: br(0.95, 0.04, 0.48, 0.1, LADO, { abs: true, obj: 75 }), i: br(1.02, 0.1, 0.5, 0.18, FRENTE, { abs: true, obj: 75 }) },
 };
 const B_SENALAR_OBJ = br(0.6, -0.06, 0.28, 0.14, LADO, { obj: 80 });
 export const POSES = Object.freeze(Object.keys(POSE));
@@ -329,6 +341,7 @@ const OBJ = {
   megafono: { tipo: 'plano', c: '#e74c3c', e: 1.4, m: [82, 134, 160, 28] },
   cubo: { tipo: 'cuelga', c: '#9aa7b4', e: 1.2, m: [76, 76, 12, 202] },
   bolsa: { tipo: 'cuelga', c: '#c9955a', e: 1.12, m: [110, 110, 30, 236] },   // bolsa de papel de comida para llevar
+  rodillo: { tipo: 'largo', c: '#ff91af', e: 1.18, pts: [-48, -210, 48, -210, 0, 56] },
 };
 export const OBJETOS = Object.freeze(Object.keys(OBJ));
 
@@ -465,6 +478,8 @@ function resolverBrazo(b, s, L, t, out) {
   else if (b.mov === 'festejo') { const w = Math.sin(t * 10 + (s > 0 ? 0 : 1.3)); my += 13 * w; mx += 5 * w * s; }
   else if (b.mov === 'frote') { const a = t * 9 + (s > 0 ? 0 : Math.PI); mx += 7 * Math.cos(a); my += 9 * Math.sin(a); }
   else if (b.mov === 'rasca') { my += 9 * Math.sin(t * 13); }
+  else if (b.mov === 'pintar') { my += 58 * Math.sin(t * 6.5); mx += 18 * Math.cos(t * 3.25) * s; cy += 20 * Math.sin(t * 6.5); }
+  else if (b.mov === 'sacudir') { const w = Math.sin(t * 22); mx += 14 * w * s; my += 10 * Math.cos(t * 22); }
   out.mx = mx; out.my = my; out.cx = cx; out.cy = cy;
   return out;
 }
@@ -483,7 +498,7 @@ function armar(A, E) {
 
   const anda = E.anda, fase = TAU * E.paso, ag = E.agachado;
   const inc = (E.inclinacion + 3 * anda) * RAD;
-  const bote = 9 * anda * Math.abs(Math.sin(fase));
+  const bote = 4.5 * anda * Math.abs(Math.sin(fase));
   let M;
   if (tunica) {
     const sy = 1 - 0.3 * ag, sx = 1 + 0.08 * ag, k = Math.tan(inc * 0.65) * sy;
@@ -1075,7 +1090,18 @@ function dibObjeto(ctx, A, S) {
       ctx.beginPath(); ctx.moveTo(-57, 46); ctx.lineTo(-44, 150); ctx.quadraticCurveTo(0, 162, 44, 150); ctx.lineTo(57, 46); ctx.closePath();
       rellenaTraza(ctx, c, tinta, g);
       curva(ctx, -50, 98, 0, 110, 50, 98, G3, mezcla(c, tinta, 0.4));
-      ovalo(ctx, 0, 46, 57, 12, 0, '#58b4e8', tinta, g);
+      ovalo(ctx, 0, 46, 57, 12, 0, claro(c, 0.25), tinta, g);
+      break;
+    case 'rodillo':
+      // Wooden/red grip handle
+      palo(ctx, 0, 50, 0, -42, 16, '#d94b3d', tinta, g / 2);
+      // Chrome metal shaft & L-bracket wire
+      ctx.beginPath(); ctx.moveTo(0, -40); ctx.lineTo(0, -142); ctx.lineTo(44, -142); ctx.lineTo(44, -178);
+      ctx.strokeStyle = tinta; ctx.lineWidth = 14; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.strokeStyle = '#cbd2de'; ctx.lineWidth = 6; ctx.stroke();
+      // Thick foam roller cylinder coated in paint color `c`
+      caja(ctx, -18, -206, 98, 46, 18, c, tinta, g);
+      linea(ctx, -2, -193, 64, -193, 7, claro(c, 0.38));
       break;
     default:
   }

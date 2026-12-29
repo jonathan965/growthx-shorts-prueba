@@ -12,10 +12,10 @@ import { InkPass, NOINK } from "../../hybrid/ink";
 import { LensBlur } from "../../hybrid/lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH, gradeFor } from "../../hybrid/grade";
 import { TONE, CHAR, twoTone, untone } from "../../hybrid/shade";
-import { HybridActor } from "../../hybrid/HybridActor";
+import { HybridActor, poseCycle } from "../../hybrid/HybridActor";
 import { Subtitles } from "../../hybrid/Subtitles";
 import { cellWallTex, cellFloorTex, officeWallTex, officeFloorTex, plaqueTex, drawClockCanvas, drawDayCanvas, officeBoardTex, tallyMarksTex, paintSplatterTex } from "./cellTextures";
-import { FPS, TOTAL, SHOTS, TRIG, MoodId, layersAt, camAt, dofAt, subtitleAt, speechOpenAt, blinkAt, clamp01, smooth } from "./story";
+import { FPS, TOTAL, SHOTS, TRIG, MoodId, layersAt, camAt, dofAt, subtitleAt, blinkAt, clamp01, smooth } from "./story";
 
 export const PINK_CELL_TOTAL_FRAMES = TOTAL;
 
@@ -91,6 +91,8 @@ class PinkCellWorld {
   readonly lampBulbMat: THREE.MeshBasicMaterial;
   readonly tallyDecal: THREE.Mesh;
   readonly paintProps = new THREE.Group();
+  readonly rollerGroup = new THREE.Group();
+  readonly wallSplatter: THREE.Mesh;
 
   // Diegetic wall signs (positioned in upper corners strictly CLEAR of character heads!)
   readonly clockCanvas: HTMLCanvasElement;
@@ -238,7 +240,6 @@ class PinkCellWorld {
     trayPaint.rotation.y = -0.35;
     trayPaint.layers.set(NOINK);
 
-    const rollerGroup = new THREE.Group();
     const rHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.020, 0.34, 10), mkMat("#d94b3d"));
     rHandle.position.set(0, 0.17, 0);
     const rShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.50, 8), mkMat("#cbd2de", undefined, true));
@@ -250,9 +251,9 @@ class PinkCellWorld {
     rFoam.rotation.z = Math.PI / 2;
     rFoam.position.set(-0.14, 0.80, 0.04);
     rFoam.castShadow = true;
-    rollerGroup.add(rHandle, rShaft, rArm, rFoam);
-    rollerGroup.position.set(0.74, 0.03, -0.82);
-    rollerGroup.rotation.set(-0.18, -0.35, -0.44);
+    this.rollerGroup.add(rHandle, rShaft, rArm, rFoam);
+    this.rollerGroup.position.set(0.74, 0.03, -0.82);
+    this.rollerGroup.rotation.set(-0.18, -0.35, -0.44);
 
     const floorSplatter = new THREE.Mesh(
       new THREE.PlaneGeometry(1.25, 1.25),
@@ -262,14 +263,14 @@ class PinkCellWorld {
     floorSplatter.position.set(0.62, 0.012, -0.78);
     floorSplatter.layers.set(NOINK);
 
-    const wallSplatter = new THREE.Mesh(
+    this.wallSplatter = new THREE.Mesh(
       new THREE.PlaneGeometry(1.30, 1.30),
       new THREE.MeshBasicMaterial({ map: paintSplatterTex("wall"), transparent: true, depthWrite: false })
     );
-    wallSplatter.position.set(1.32, 1.56, -2.29);
-    wallSplatter.layers.set(NOINK);
+    this.wallSplatter.position.set(1.32, 1.56, -2.29);
+    this.wallSplatter.layers.set(NOINK);
 
-    this.paintProps.add(trayShell, trayPaint, rollerGroup, floorSplatter, wallSplatter);
+    this.paintProps.add(trayShell, trayPaint, this.rollerGroup, floorSplatter, this.wallSplatter);
     this.paintProps.visible = false;
     this.cellGroup.add(this.paintProps);
 
@@ -430,37 +431,46 @@ class PinkCellWorld {
     cam.up.set(Math.sin(c.roll), Math.cos(c.roll), 0);
     cam.lookAt(...c.look);
 
-    const mouth = speechOpenAt(t);
     const b1 = blinkAt(f, 1);
     const b2 = blinkAt(f, 3);
     const b3 = blinkAt(f, 5);
+    const uShot = clamp01((f - shot.a) / Math.max(1, shot.b - shot.a));
+    const tShot = (f - shot.a) / FPS;
 
     // Reset wall sign & prop visibilities cleanly
     this.clockMesh.visible = false;
     this.clockMesh.position.set(0.72, 2.48, -2.28);
     this.seattleSign.visible = false;
     this.shadeSign.visible = false;
-    this.shadeSign.position.set(0.76, 2.48, -2.26);
+    this.shadeSign.position.set(1.05, 2.52, -2.26);
     this.daySign.visible = false;
     this.paintBand.visible = false;
     this.fgBars.visible = false;
     this.tallyDecal.visible = false;
     this.paintProps.visible = false;
+    this.rollerGroup.visible = true;
+    this.wallSplatter.position.set(1.32, 1.56, -2.29);
+    this.inmate.group.visible = false;
+    this.guard.group.visible = false;
+    this.researcher.group.visible = false;
     this.lampBulbMat.color.setRGB(
-      id === 7 ? 2.15 : 1.40,
-      id === 7 ? 1.45 : 1.28,
-      id === 7 ? 0.78 : 0.96
+      shot.mood === "golden" ? 2.15 : 1.40,
+      shot.mood === "golden" ? 1.45 : 1.28,
+      shot.mood === "golden" ? 0.78 : 0.96
     );
 
-    const isPink = shot.mood === "pink" || id === 7;
+    const isPink = shot.mood === "pink" || shot.mood === "golden";
     this.cellWallMat.map = isPink ? this.pinkWallTex : this.greyWallTex;
     this.cellWallMat.needsUpdate = true;
     this.cellFloorMat.map = isPink ? this.pinkFloorTex : this.greyFloorTex;
     this.cellFloorMat.needsUpdate = true;
     this.benchMat.color.set(isPink ? "#f5a6bc" : "#969eab");
 
+    // Default thin-lens DOF focus point (updated per shot below)
+    let focus: [number, number, number] = [-0.30, 1.44, -0.25];
+
     if (id === 1) {
-      // Frame 0 Hook: tighter MCU furious inmate shaking metal mug + clock 00:15 clear upper-right + blurred fg bars
+      // 0:00–0:02 Hook MCU: angry inmate shaking metal mug (ZERO knee-bounce, ZERO narrator lip-sync!)
       this.clockMesh.visible = true;
       this.clockMesh.position.set(0.44, 2.48, -2.28);
       this.setClock("00:15", false);
@@ -469,157 +479,341 @@ class PinkCellWorld {
       this.fgBarLeft.position.set(-0.255, 1.65, 1.50);
       this.fgBarRight.position.set(0.565, 1.65, 1.50);
       this.inmate.group.visible = true;
-      this.guard.group.visible = false;
-      const bounce = f < 10 ? Math.abs(Math.sin(f * 0.9)) * 0.12 : Math.abs(Math.sin(f * 0.25)) * 0.04;
       this.inmate.update({
         pos: [-0.35, 0, -0.25],
         expresion: "grito",
-        boca: Math.max(0.55, mouth),
+        boca: 0,
         parpadeo: f < 12 ? 0 : b1,
         mira: [0.25, -0.05],
-        pose: "alto",
+        action: "shake",
         objeto: "taza",
         mano: "der",
         colorObjeto: "#aeb7c4",
         inclinacion: 10,
-        salto: bounce,
-        estiraX: 1.04 - bounce * 0.4,
-        estiraY: 0.97 + bounce * 0.5,
         t,
       }, cam);
+      focus = [-0.35, 1.46, -0.25];
     } else if (id === 2) {
-      // Seattle 1979 two-shot
+      // 0:02–0:04.2 Fast push-in CU toward inmate's face + 00:15
+      this.clockMesh.visible = true;
+      this.clockMesh.position.set(0.44, 2.48, -2.28);
+      this.setClock("00:15", false);
+      this.tallyDecal.visible = true;
+      this.fgBars.visible = true;
+      this.fgBarLeft.position.set(-0.255, 1.65, 1.50);
+      this.fgBarRight.position.set(0.565, 1.65, 1.50);
+      this.inmate.group.visible = true;
+      const p = poseCycle(tShot, ["holding_high", "pointing"], 1.05, 0.2);
+      this.inmate.update({
+        pos: [-0.32, 0, -0.25],
+        expresion: "enfado",
+        boca: 0,
+        parpadeo: b1,
+        mira: [0.35, -0.05],
+        ...p,
+        objeto: "taza",
+        mano: "der",
+        colorObjeto: "#aeb7c4",
+        inclinacion: 8,
+        t,
+      }, cam);
+      focus = [-0.32, 1.50, -0.25];
+    } else if (id === 3) {
+      // 0:04.2–0:06.8 Through blurred bars + SEATTLE · 1979: inmate walking angrily!
+      this.seattleSign.visible = true;
+      this.tallyDecal.visible = true;
+      this.fgBars.visible = true;
+      this.fgBarLeft.position.set(-0.78, 1.65, 1.50);
+      this.fgBarRight.position.set(0.48, 1.65, 1.50);
+      this.inmate.group.visible = true;
+      const walkX = -0.95 + 0.73 * uShot;
+      this.inmate.update({
+        pos: [walkX, 0, -0.32],
+        expresion: "enfado",
+        boca: 0,
+        parpadeo: b1,
+        mira: [0.65, 0],
+        action: "walk",
+        walkSpeed: 1.45,
+        inclinacion: 5,
+        t,
+      }, cam);
+      focus = [walkX, 1.44, -0.32];
+    } else if (id === 4) {
+      // 0:06.8–0:09.3 CU: nervous guard holding gold key
+      this.seattleSign.visible = true;
+      this.guard.group.visible = true;
+      const p = poseCycle(tShot, ["holding_high", "holding_low"], 1.15, 0.22);
+      this.guard.update({
+        pos: [0.35, 0, -0.22],
+        lado: -1,
+        expresion: "nervioso",
+        boca: 0,
+        parpadeo: b2,
+        mira: [0.5, 0],
+        ...p,
+        objeto: "llave",
+        mano: "der",
+        inclinacion: -5,
+        t,
+      }, cam);
+      focus = [0.35, 1.48, -0.22];
+    } else if (id === 5) {
+      // 0:09.3–0:12.2 Low-angle two-shot: inmate shoving forward (push) vs recoiling guard
       this.seattleSign.visible = true;
       this.tallyDecal.visible = true;
       this.inmate.group.visible = true;
       this.guard.group.visible = true;
       const isSlam = f >= TRIG.SLAMMED - 2 && f < TRIG.SLAMMED + 20;
+      const shoveX = -0.68 + 0.14 * smooth((f - 280) / 18);
       this.inmate.update({
-        pos: [-0.62, 0, -0.35],
+        pos: [shoveX, 0, -0.34],
         expresion: isSlam ? "grito" : "enfado",
-        boca: isSlam ? 0.9 : mouth * 0.4,
+        boca: 0,
         parpadeo: b1,
-        mira: [0.7, 0],
-        pose: "empujar",
-        inclinacion: 11,
-        salto: isSlam ? 0.08 : 0,
+        mira: [0.75, 0],
+        action: "push",
+        inclinacion: isSlam ? 17 : 12,
         t,
       }, cam);
       this.guard.update({
-        pos: [0.68, 0, -0.15],
+        pos: [0.68 + (isSlam ? 0.08 : 0), 0, -0.15],
         lado: -1,
-        expresion: "nervioso",
-        boca: 0.2,
+        expresion: isSlam ? "miedo" : "nervioso",
+        boca: 0,
         parpadeo: b2,
         mira: [0.6, 0],
-        pose: "sostener",
+        pose: isSlam ? "taparse" : "holding_low",
         objeto: "llave",
         mano: "der",
-        inclinacion: -7,
+        inclinacion: isSlam ? -12 : -6,
         t,
       }, cam);
-    } else if (id === 3) {
-      // Warm study office: researcher with lupa + NO EXTRA GUARDS chalkboard clear right
+      focus = [0.05, 1.38, -0.26];
+    } else if (id === 6) {
+      // 0:12.2–0:14.8 Office: researcher bringing magnifying glass (lupa) toward chalkboard
       this.researcher.group.visible = true;
+      const p = poseCycle(tShot, ["holding_high", "pointing"], 1.2, 0.22);
       this.researcher.update({
-        pos: [-0.48, 0, -0.25],
+        pos: [-0.52, 0, -0.25],
         expresion: "pillo",
-        boca: mouth,
+        boca: 0,
         parpadeo: b3,
-        mira: [0.45, -0.05],
-        pose: "sostener",
+        mira: [0.55, -0.08],
+        ...p,
         objeto: "lupa",
         mano: "der",
         inclinacion: 7,
         t,
       }, cam);
-    } else if (id === 4) {
-      // Central doubt CU: researcher squinting skeptically + scratching head
+      focus = [-0.52, 1.46, -0.25];
+    } else if (id === 7) {
+      // 0:14.8–0:17.5 Insert CU on 3D chalkboard diagram (NO EXTRA GUARDS)
+      this.researcher.group.visible = false;
+      focus = [0.62, 2.18, -2.26];
+    } else if (id === 8) {
+      // 0:17.5–0:19.5 Central Doubt CU: Wait... (dutch tilt 4.5 deg)
       this.researcher.group.visible = true;
+      const p = poseCycle(tShot, ["pensar", "rascar"], 1.0, 0.2);
       this.researcher.update({
         pos: [-0.28, 0, -0.18],
         expresion: "sospecha",
-        boca: mouth,
+        boca: 0,
         parpadeo: b3,
         mira: [0.6, -0.1],
-        pose: "rascar",
+        ...p,
         inclinacion: -5,
         t,
       }, cam);
-    } else if (id === 5) {
-      // Live paint transition: grey -> vibrant Baker-Miller Pink P-618 (3/4 lateral + roller + splatters!)
+      focus = [-0.28, 1.46, -0.18];
+    } else if (id === 9) {
+      // 0:19.5–0:21.2 Quick reaction cut: furious inmate pre-paint
+      this.clockMesh.visible = true;
+      this.clockMesh.position.set(0.44, 2.48, -2.28);
+      this.setClock("00:15", false);
+      this.inmate.group.visible = true;
+      const p = poseCycle(tShot, ["hands_on_hips", "arms_up"], 0.85, 0.2);
+      this.inmate.update({
+        pos: [-0.28, 0, -0.25],
+        expresion: "enfado",
+        boca: 0,
+        parpadeo: b1,
+        mira: [0.3, -0.05],
+        ...p,
+        inclinacion: 6,
+        t,
+      }, cam);
+      focus = [-0.28, 1.46, -0.25];
+    } else if (id === 10) {
+      // 0:21.2–0:24.6 3/4 Lateral: guard ACTIVELY painting grey wall -> live bubblegum pink!
       this.shadeSign.visible = true;
-      this.shadeSign.position.set(1.05, 2.52, -2.26);
       this.paintProps.visible = true;
-      this.inmate.group.visible = false;
+      this.rollerGroup.visible = false; // guard holds the live rodillo in hand!
       this.guard.group.visible = true;
-      const paintU = smooth((f - TRIG.MIXED) / 70);
-      if (paintU < 0.98) {
+      const paintU = smooth((f - 636) / 92);
+      const guardX = -0.82 + 1.05 * paintU;
+      // Track live painted band edge right across the wall behind the guard's roller!
+      const bandRightX = Math.min(3.3, -1.6 + 4.9 * paintU);
+      const bandWidth = Math.max(0.18, bandRightX - -3.3);
+      if (paintU < 0.995) {
         this.cellWallMat.map = this.greyWallTex;
         this.cellFloorMat.map = this.greyFloorTex;
         this.paintBand.visible = true;
-        this.paintBand.scale.set(Math.max(0.08, paintU), 1, 1);
-        this.paintBand.position.x = -3.3 + 3.3 * Math.max(0.08, paintU);
+        this.paintBand.scale.set(bandWidth / 6.6, 1, 1);
+        this.paintBand.position.x = -3.3 + bandWidth / 2;
       }
+      // Show wet pink drips only once the pink wave reaches them
+      this.wallSplatter.visible = bandRightX >= 0.75;
       this.guard.update({
-        pos: [-0.48, 0, -0.22],
+        pos: [guardX, 0, -0.35],
         expresion: "contento",
-        boca: mouth * 0.6,
+        boca: 0,
         parpadeo: b2,
-        mira: [0.35, -0.05],
-        pose: "sostener",
-        objeto: "cubo",
+        mira: [0.45, -0.05],
+        action: "paint",
+        objeto: "rodillo",
         mano: "der",
         colorObjeto: "#ff91af",
         inclinacion: 6,
         t,
       }, cam);
-    } else if (id === 6) {
-      // Calm inmate inside glowing Baker-Miller Pink cell, DAY 1 -> DAY 156 counter!
+      focus = [guardX, 1.44, -0.35];
+    } else if (id === 11) {
+      // 0:24.6–0:27.0 Insert CU: SHADE P-618 plaque + wet pink wall drips & floor tray
+      this.shadeSign.visible = true;
+      this.paintProps.visible = true;
+      this.rollerGroup.visible = true;
+      this.wallSplatter.visible = true;
+      this.wallSplatter.position.set(1.05, 1.62, -2.29);
+      focus = [1.05, 2.02, -2.26];
+    } else if (id === 12) {
+      // 0:27.0–0:29.2 Reaction MCU: smiling guard after painting
+      this.shadeSign.visible = true;
+      this.paintProps.visible = true;
+      this.rollerGroup.visible = true;
+      this.wallSplatter.visible = true;
+      this.guard.group.visible = true;
+      const p = poseCycle(tShot, ["hands_on_hips", "pointing"], 1.05, 0.22);
+      this.guard.update({
+        pos: [-0.28, 0, -0.28],
+        expresion: "risa",
+        boca: 0,
+        parpadeo: b2,
+        mira: [0.35, -0.05],
+        ...p,
+        inclinacion: 2,
+        t,
+      }, cam);
+      focus = [-0.28, 1.46, -0.28];
+    } else if (id === 13) {
+      // 0:29.2–0:31.6 Calm inmate inside glowing Baker-Miller Pink cell, DAY 1 -> DAY 156!
       this.daySign.visible = true;
       const dU = clamp01((f - 876) / 60);
       this.setDay(Math.max(1, Math.round(dU * 156)));
       this.inmate.group.visible = true;
-      this.guard.group.visible = false;
+      const p = poseCycle(tShot, ["idle", "encoger"], 1.15, 0.22);
       this.inmate.update({
         pos: [-0.18, 0, -0.25],
         expresion: "contento",
         boca: 0,
         parpadeo: b1,
         mira: [0.2, 0.05],
-        pose: "encoger",
-        inclinacion: -3,
-        estiraX: 1.03,
-        estiraY: 0.97,
+        ...p,
+        inclinacion: -2,
         t,
       }, cam);
-    } else if (id === 7) {
-      // Golden hour twist: dramatic low-angle dutch tilt, clock 30:00 red, blurred foreground bars!
+      focus = [-0.18, 1.44, -0.25];
+    } else if (id === 14) {
+      // 0:31.6–0:33.9 Tighter proud calm reaction + DAY 156 · 0 VIOLENT FIGHTS
+      this.daySign.visible = true;
+      this.setDay(156);
+      this.inmate.group.visible = true;
+      const p = poseCycle(tShot, ["hands_on_hips", "idle"], 1.1, 0.22);
+      this.inmate.update({
+        pos: [-0.18, 0, -0.25],
+        expresion: "orgulloso",
+        boca: 0,
+        parpadeo: b1,
+        mira: [0.25, 0],
+        ...p,
+        inclinacion: -3,
+        t,
+      }, cam);
+      focus = [-0.18, 1.46, -0.25];
+    } else if (id === 15) {
+      // 0:33.9–0:36.2 Golden-hour warning beat: calm turns tense
       this.clockMesh.visible = true;
-      this.clockMesh.position.set(0.84, 2.66, -2.28);
+      this.clockMesh.position.set(0.72, 2.48, -2.28);
+      this.setClock("24:40", false);
+      this.inmate.group.visible = true;
+      const tense = f >= 1050;
+      this.inmate.update({
+        pos: [-0.24, 0, -0.24],
+        expresion: tense ? "enfado" : "sospecha",
+        boca: 0,
+        parpadeo: b1,
+        mira: [0.45, -0.08],
+        pose: tense ? "hands_on_hips" : "pensar",
+        inclinacion: tense ? 5 : 2,
+        t,
+      }, cam);
+      focus = [-0.24, 1.44, -0.24];
+    } else if (id === 16) {
+      // 0:36.2–0:39.4 Clock CU: ticking 24:40 -> 30:00 LIMIT PASSED flashing red!
+      this.clockMesh.visible = true;
+      this.clockMesh.position.set(0.72, 2.48, -2.28);
       const past30 = f >= TRIG.THIRTY - 15;
       this.setClock(past30 ? "30:00" : "24:40", past30);
+      focus = [0.72, 2.48, -2.28];
+    } else if (id === 17) {
+      // 0:39.4–0:41.8 Low-angle dutch tilt through blurred bars: roaring explosion + ONE dramatic jump!
+      this.clockMesh.visible = true;
+      this.clockMesh.position.set(0.84, 2.66, -2.28);
+      this.setClock("30:00", true);
       this.fgBars.visible = true;
       this.fgBarLeft.position.set(-0.82, 1.65, 1.50);
       this.fgBarRight.position.set(0.23, 1.65, 1.50);
       this.inmate.group.visible = true;
-      this.guard.group.visible = false;
+      const jU = (f - (TRIG.ROARED - 6)) / 24;
+      const singleJump = jU > 0 && jU < 1 ? Math.sin(jU * Math.PI) * 0.16 : 0;
       const roar = f >= TRIG.ROARED - 6;
       this.inmate.update({
         pos: [-0.22, 0, -0.22],
         expresion: roar ? "grito" : "enfado",
-        boca: roar ? 0.92 : mouth * 0.6,
+        boca: 0,
         parpadeo: roar ? 0 : b1,
         mira: [0.35, -0.08],
-        pose: roar ? "arriba" : "jarras",
-        salto: roar ? 0.14 : 0.02,
-        estiraX: roar ? 0.93 : 1.02,
-        estiraY: roar ? 1.08 : 0.98,
-        inclinacion: roar ? -9 : 6,
+        pose: roar ? "arms_up" : "hands_on_hips",
+        salto: singleJump,
+        estiraX: singleJump > 0.02 ? 0.94 : 1,
+        estiraY: singleJump > 0.02 ? 1.07 : 1,
+        inclinacion: roar ? -8 : 6,
         t,
       }, cam);
+      focus = [-0.22, 1.50, -0.22];
+    } else if (id === 18) {
+      // 0:41.8–0:43.9 Grey cell calm wink + mug
+      this.clockMesh.visible = true;
+      this.clockMesh.position.set(0.44, 2.48, -2.28);
+      this.setClock("00:15", false);
+      this.tallyDecal.visible = true;
+      this.inmate.group.visible = true;
+      this.inmate.update({
+        pos: [-0.30, 0, -0.25],
+        expresion: "guino",
+        boca: 0,
+        parpadeo: b1,
+        mira: [0.25, 0],
+        pose: "holding_low",
+        objeto: "taza",
+        mano: "der",
+        colorObjeto: "#aeb7c4",
+        inclinacion: 2,
+        t,
+      }, cam);
+      focus = [-0.30, 1.46, -0.25];
     } else {
-      // Loop ending matching Frame 0 framing cleanly
+      // 0:43.9–0:45.8 Seamless loop matching Frame 0 framing
       this.clockMesh.visible = true;
       this.clockMesh.position.set(0.44, 2.48, -2.28);
       this.setClock("00:15", false);
@@ -628,23 +822,23 @@ class PinkCellWorld {
       this.fgBarLeft.position.set(-0.255, 1.65, 1.50);
       this.fgBarRight.position.set(0.565, 1.65, 1.50);
       this.inmate.group.visible = true;
-      this.guard.group.visible = false;
       this.inmate.update({
         pos: [-0.35, 0, -0.25],
-        expresion: "guino",
-        boca: mouth * 0.4,
+        expresion: "enfado",
+        boca: 0,
         parpadeo: b1,
-        mira: [0.2, 0],
-        pose: "sostener",
+        mira: [0.25, -0.05],
+        pose: "holding_high",
         objeto: "taza",
         mano: "der",
         colorObjeto: "#aeb7c4",
-        inclinacion: 3,
+        inclinacion: 8,
         t,
       }, cam);
+      focus = [-0.35, 1.46, -0.25];
     }
 
-    return shot;
+    return { shot, focus };
   }
 
   dispose() {
@@ -657,8 +851,7 @@ class PinkCellWorld {
 const fwd = new THREE.Vector3();
 const fpt = new THREE.Vector3();
 
-const Inner: React.FC<{ id: number }> = ({ id }) => {
-  const f = useCurrentFrame();
+const Inner: React.FC<{ id: number; frame: number }> = ({ id, frame }) => {
   const { camera, scene } = useThree();
   const world = useMemo(() => new PinkCellWorld(), []);
 
@@ -687,11 +880,11 @@ const Inner: React.FC<{ id: number }> = ({ id }) => {
   ), [fx]);
 
   const cam = camera as THREE.PerspectiveCamera;
-  const shot = world.update(id, f, cam, scene);
+  const { shot, focus } = world.update(id, frame, cam, scene);
 
-  // Focus thin-lens DOF squarely on active character's eyes (~1.42m height)
+  // Focus thin-lens DOF squarely on active character or insert target
   cam.getWorldDirection(fwd);
-  fpt.set(-0.35, 1.42, -0.25);
+  fpt.set(focus[0], focus[1], focus[2]);
   fx.lens.focus = Math.max(0.4, fpt.sub(cam.position).dot(fwd));
   fx.lens.cInf = dofAt(id);
   gradeFor(fx.grade, MOODS[shot.mood].grade);
@@ -704,7 +897,7 @@ const Inner: React.FC<{ id: number }> = ({ id }) => {
   );
 };
 
-const ShotView: React.FC<{ id: number; alpha: number }> = ({ id, alpha }) => (
+const ShotView: React.FC<{ id: number; alpha: number; frame: number }> = ({ id, alpha, frame }) => (
   <AbsoluteFill style={{ opacity: alpha }}>
     <ThreeCanvas
       width={1080}
@@ -713,19 +906,20 @@ const ShotView: React.FC<{ id: number; alpha: number }> = ({ id, alpha }) => (
       gl={{ antialias: false, stencil: false, powerPreference: "high-performance", toneMappingExposure: 1.0 }}
       camera={{ fov: 42, near: 0.2, far: 120 }}
     >
-      <Inner id={id} />
+      <Inner id={id} frame={frame} />
     </ThreeCanvas>
   </AbsoluteFill>
 );
 
-export const PinkCellShort: React.FC = () => {
-  const f = useCurrentFrame();
+export const PinkCellShort: React.FC<{ overrideFrame?: number }> = ({ overrideFrame }) => {
+  const currentFrame = useCurrentFrame();
+  const f = overrideFrame ?? currentFrame;
   const sub = subtitleAt(f / FPS);
 
   return (
     <AbsoluteFill style={{ background: "#c5cedb" }}>
       {layersAt(f).map((l, i) => (
-        <ShotView key={i ? "over" : "base"} id={l.id} alpha={l.alpha} />
+        <ShotView key={i ? "over" : "base"} id={l.id} alpha={l.alpha} frame={f} />
       ))}
       <Subtitles text={sub} yFraction={0.72} />
     </AbsoluteFill>

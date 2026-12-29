@@ -17,12 +17,20 @@ Unified visual + editorial standard for **GROWTHx (@GROWTH-y4s)** vertical `9:16
   `InkPass` → `LensBlur.pre` → `LensBlur.main` → `BloomEffect (thr 1.0)` → `ToneMappingEffect (NEUTRAL)` → `GradeEffect`.
 - Measured balanced color & light (`day`, `golden`, `overcast`, `cool`): vivid, natural, pleasant tones with **palette shifts between acts** — **NO blown-out white glare**, **NO crushed dark/muddy scenes**.
 - **Thin-lens DOF:** focus squarely on the character's eyes (`cInf: 9–13` on CU/MS, `0` on wides).
-- **Camera grammar:** hard cuts on big jumps, smootherstep glides (`18–36 f`), continuous slow push-ins (`0.15–0.35%/f`, no static freezes), `4–5°` dutch tilts on tension beats, `7 f` sign-flipping impact kicks.
+- **Camera grammar & strict pacing cap:** **maximum `2.5–3.5 s` per static/continuous shot** (never 4–7 s holds). Break beats with reaction cuts, object/sign close-up inserts, 3/4 lateral angles, and blurred foreground depth bars. Use hard cuts on big jumps, smootherstep glides (`18–36 f`), continuous slow push-ins (`0.15–0.35%/f`, no static freezes), `4–5°` dutch tilts on tension beats, and `7 f` sign-flipping impact kicks.
 
 ### B) Expressive Stickman Character (`src/hybrid/personaje.js` + `HybridActor.ts` — from `anim-cartoon`)
 - White round head (`piel: "#ffffff"`, crisp `~0.93` on-screen luma) with thick dark plum outline (`#1e1424`), rendered on layer `NOINK` (so world `InkPass` never double-outlines it) with subtle scene lighting tint via `cardShade()`.
-- 22 expressions (`sospecha`, `sorpresa`, `risa`, `enfado`, `miedo`, `nervioso`, `pensativo`, `grito`, `pillo`, etc.), 20 poses, hats/glasses/outfits to distinguish roles instantaneously, **flexible arms/hands visibly holding real props** (`lupa`, `taza`, `llave`, `telefono`, `portatil`, `libro`, `martillo`, `pergamino`, etc.).
-- Lively body acting: `inclinacion` lean, `salto` vertical bounce, `estiraX`/`estiraY` squash & stretch, `boca` lip-sync (`0..1`), eye blinks, soft contact shadow blob under feet.
+- 22 expressions (`sospecha`, `sorpresa`, `risa`, `enfado`, `miedo`, `nervioso`, `pensativo`, `grito`, `pillo`, `orgulloso`, `guino`, etc.), hats/glasses/outfits to distinguish roles instantaneously, **flexible arms/hands visibly holding real props** (`rodillo`, `lupa`, `taza`, `llave`, `cubo`, `telefono`, `portatil`, `libro`, `martillo`, `pergamino`, etc.).
+- **NO robotic looping knee-bounce:** NEVER apply looping vertical `salto` bounces. Use minimal **1% breathing** (`breathY = 1 + 0.01 * sin(t * 2.2)`) when grounded, plus purposeful torso lean (`inclinacion`) and pose changes synced to beats. Reserve vertical `salto` strictly for a single dramatic jump parabola (e.g., an explosion/roar beat).
+- **NO narrator lip-sync:** the voiceover (Dan) is an **external narrator**, NOT the characters speaking. Keep `boca: 0` by default so each character displays a fixed mouth matching its current emotion (`enfado`, `shock`, `calma`, `risa`, `grito`, etc.), changing mouth only when the emotion changes.
+- **Reusable actions (`action` prop in `HybridActor`):**
+  - `walk`: alternating leg swing + arm swing + subtle ground stride (`walkSpeed`, low `4.5` stride bob).
+  - `paint`: arm rolling `rodillo` up/down while a live painted band covers the wall behind it (keep bucket liquid tinted to `colorObjeto`).
+  - `shake`: forward torso lean + brisk angry arm shake (e.g., shaking a metal mug).
+  - `push`: forward torso lean + alternating pushing arm drive.
+- **6 alternating key poses (`poseCycle` helper):** rotate smoothly every **`0.8–1.5 s`** through `idle`, `pointing`, `hands_on_hips`, `arms_up`, `holding_high`, and `holding_low` (plus specialty poses like `pensar`, `rascar`, `encoger`, `taparse`) so characters never look frozen.
+- Soft contact shadow blob under feet and natural eye blinks.
 
 ### C) Subtitles, Diegetic Text & Composition Rules
 - **Subtitles (`src/hybrid/Subtitles.tsx`):** `Nunito Black` (`public/fonts/nunito-latin-900-normal.woff2`), white `#ffffff`, thick `#0b0b0d` outline, subtle drop shadow — **ZERO gray translucent boxes or pills**.
