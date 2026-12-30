@@ -341,7 +341,7 @@ const OBJ = {
   megafono: { tipo: 'plano', c: '#e74c3c', e: 1.4, m: [82, 134, 160, 28] },
   cubo: { tipo: 'cuelga', c: '#9aa7b4', e: 1.2, m: [76, 76, 12, 202] },
   bolsa: { tipo: 'cuelga', c: '#c9955a', e: 1.12, m: [110, 110, 30, 236] },   // bolsa de papel de comida para llevar
-  rodillo: { tipo: 'largo', c: '#ff91af', e: 1.18, pts: [-48, -210, 48, -210, 0, 56] },
+  rodillo: { tipo: 'largo', c: '#ff91af', e: 1.18, pts: [-48, -210, 48, -210, 0, 56], m: [48, 175, 240, 12] },
 };
 export const OBJETOS = Object.freeze(Object.keys(OBJ));
 

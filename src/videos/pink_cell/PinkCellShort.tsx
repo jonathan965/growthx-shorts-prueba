@@ -76,6 +76,7 @@ class PinkCellWorld {
   // Cell dynamic walls/signs (for grey -> bubblegum pink shift)
   readonly greyWallTex: THREE.CanvasTexture;
   readonly pinkWallTex: THREE.CanvasTexture;
+  readonly pinkBandTex: THREE.CanvasTexture;
   readonly greyFloorTex: THREE.CanvasTexture;
   readonly pinkFloorTex: THREE.CanvasTexture;
   readonly cellWallMat: THREE.MeshLambertMaterial;
@@ -132,6 +133,7 @@ class PinkCellWorld {
     // ========= 1. CLOSED 3D PRISON CELL SET =========
     this.greyWallTex = cellWallTex("#c7ced9", "#788191");
     this.pinkWallTex = cellWallTex("#ff91af", "#cc5d7d", "rgba(255,220,232,0.22)"); // Authentic Baker-Miller Pink P-618
+    this.pinkBandTex = cellWallTex("#ff91af", "#cc5d7d", "rgba(255,220,232,0.22)");
     this.greyFloorTex = cellFloorTex("#b0b7c4", "#6b7385");
     this.pinkFloorTex = cellFloorTex("#f2a2b9", "#b8647e");
 
@@ -153,10 +155,10 @@ class PinkCellWorld {
     cCeil.position.set(0, 3.4, 0.2);
     this.cellGroup.add(cFloor, cBack, cLeft, cRight, cCeil);
 
-    // Sweeping bubblegum-pink paint band used during transition shot 5 (revealing live transformation!)
+    // Sweeping bubblegum-pink paint band used during transition shot 10 (revealing live transformation!)
     this.paintBand = new THREE.Mesh(
       new THREE.PlaneGeometry(6.6, 3.2),
-      new THREE.MeshBasicMaterial({ map: this.pinkWallTex })
+      new THREE.MeshBasicMaterial({ map: this.pinkBandTex })
     );
     this.paintBand.position.set(0, 1.65, -2.31);
     this.paintBand.layers.set(NOINK);
@@ -645,25 +647,28 @@ class PinkCellWorld {
       }, cam);
       focus = [-0.28, 1.46, -0.25];
     } else if (id === 10) {
-      // 0:21.2–0:24.6 3/4 Lateral: guard ACTIVELY painting grey wall -> live bubblegum pink!
+      // 0:21.2–0:24.6 3/4 Lateral: guard ACTIVELY painting grey wall -> live bubblegum pink synced to roller!
       this.shadeSign.visible = true;
       this.paintProps.visible = true;
       this.rollerGroup.visible = false; // guard holds the live rodillo in hand!
       this.guard.group.visible = true;
-      const paintU = smooth((f - 636) / 92);
-      const guardX = -0.82 + 1.05 * paintU;
-      // Track live painted band edge right across the wall behind the guard's roller!
-      const bandRightX = Math.min(3.3, -1.6 + 4.9 * paintU);
-      const bandWidth = Math.max(0.18, bandRightX - -3.3);
-      if (paintU < 0.995) {
+      const paintU = clamp01((f - 636) / 96);
+      const guardX = -0.68 + 0.98 * paintU;
+      const rollerX = guardX + 0.72 + 0.08 * Math.cos(t * 3.25);
+      // Ray-project the roller tip from the 3/4 camera onto the back wall (z = -2.31)
+      const tRay = (-2.31 - cam.position.z) / (-0.35 - cam.position.z);
+      const bandRightX = Math.max(-3.0, Math.min(3.3, cam.position.x + tRay * (rollerX - cam.position.x)));
+      const bandWidth = Math.max(0.15, bandRightX - -3.3);
+      if (bandRightX < 3.15) {
         this.cellWallMat.map = this.greyWallTex;
-        this.cellFloorMat.map = this.greyFloorTex;
         this.paintBand.visible = true;
         this.paintBand.scale.set(bandWidth / 6.6, 1, 1);
         this.paintBand.position.x = -3.3 + bandWidth / 2;
+        this.pinkBandTex.repeat.set(2 * (bandWidth / 6.6), 1.5);
       }
-      // Show wet pink drips only once the pink wave reaches them
-      this.wallSplatter.visible = bandRightX >= 0.75;
+      this.cellFloorMat.map = paintU >= 0.78 ? this.pinkFloorTex : this.greyFloorTex;
+      // Show wet pink drips only after the pink wave has fully crossed them
+      this.wallSplatter.visible = bandRightX >= 1.85;
       this.guard.update({
         pos: [guardX, 0, -0.35],
         expresion: "contento",
